@@ -1,0 +1,9 @@
+#Git ignore
+.vscode/
+.env
+venv/
+__pycache__/
+*.pyc
+.streamlit/secrets.toml
+
+
