@@ -6,8 +6,6 @@
 6. Return the unified application inventory."""
 
 from pathlib import Path
-import json
-
 from src.parsers.cobol_parser import analyse_cobol
 from src.parsers.jcl_parser import analyse_jcl
 from src.analyzers.dependency_analyzer import analyse_dependencies, validate_program_references
@@ -15,6 +13,8 @@ from src.analyzers.dependency_analyzer import analyse_dependencies, validate_pro
 def discover_cobol_programs(cobol_directory):
 
     cobol_programs = []
+
+    cobol_directory = Path(cobol_directory)
 
     for path in cobol_directory.glob("*.cbl"):
         
@@ -27,6 +27,8 @@ def discover_cobol_programs(cobol_directory):
 def discover_jcl_jobs(jcl_directory):
 
     jcl_jobs = []
+
+    jcl_directory = Path(jcl_directory)
 
     for path in jcl_directory.glob("*.jcl"):
              

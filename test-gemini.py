@@ -1,21 +1,10 @@
 from src.llm.gemini_client import generate_response
 
-prompt = """
-You are a senior mainframe modernization engineer.
+from src.llm.gemini_client import analyse_application_with_ai
 
-Explain the following COBOL statement:
+result = analyse_application_with_ai(
+    "sample-data/COBOL",
+    "sample-data/JCL"
+)
 
-IF ACCOUNT-BALANCE > WITHDRAWAL-AMOUNT
-    SUBTRACT WITHDRAWAL-AMOUNT FROM ACCOUNT-BALANCE
-ELSE
-    DISPLAY 'INSUFFICIENT FUNDS'
-END-IF
-
-Explain:
-1. Business logic
-2. Input variables
-3. Conditions
-4. Possible test scenarios
-"""
-
-print(generate_response(prompt))
+print(result)
