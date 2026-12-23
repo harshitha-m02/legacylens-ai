@@ -142,8 +142,9 @@ def extract_arithmetic(source: str):
 
 
 
+
 def extract_paragraphs(source: str):
-    """Extract paragraph names from PROCEDURE DIVISION."""
+    """Extract COBOL paragraphs with complete source content."""
 
     procedure_match = re.search(
         r"\bPROCEDURE\s+DIVISION\b",
@@ -158,34 +159,54 @@ def extract_paragraphs(source: str):
 
     pattern = (
         r"(?m)^[ \t]{7,}"
-        r"([A-Z][A-Z0-9-]*)\.\s*$"
+        r"([A-Z][A-Z0-9-]*)\.[ \t]*$"
     )
 
     excluded = {
-        "END-IF",
-        "END-EVALUATE",
-        "END-PERFORM",
-        "END-READ",
-        "END-WRITE",
-        "END-STRING",
-        "END-UNSTRING",
-        "END-SEARCH",
-        "END-COMPUTE",
-        "STOP",
-        "GOBACK",
-        "EXIT"
+        "END-IF", "END-EVALUATE", "END-PERFORM",
+        "END-READ", "END-WRITE", "END-STRING",
+        "END-UNSTRING", "END-SEARCH", "END-COMPUTE",
+        "STOP", "GOBACK", "EXIT"
     }
 
-    paragraphs = re.findall(
-        pattern,
-        procedure_source,
-        re.IGNORECASE
-    )
-
-    return [
-        name for name in paragraphs
-        if name.upper() not in excluded
+    # Keep only valid paragraph declarations
+    matches = [
+        match for match in re.finditer(
+            pattern, procedure_source, re.IGNORECASE
+        )
+        if match.group(1).upper() not in excluded
     ]
+
+    paragraphs = []
+
+    for index, match in enumerate(matches):
+
+        start_position = match.start()
+
+        if index + 1 < len(matches):
+            end_position = matches[index + 1].start()
+        else:
+            end_position = len(procedure_source)
+
+        paragraph_source = procedure_source[
+            start_position:end_position
+        ].strip()
+
+        original_start = procedure_match.end() + start_position
+
+        start_line = source.count("\n", 0, original_start) + 1
+
+        end_line = start_line + paragraph_source.count("\n")
+
+        paragraphs.append({
+            "name": match.group(1).upper(),
+            "line": start_line,
+            "end_line": end_line,
+            "source": paragraph_source
+        })
+
+    return paragraphs
+
 
 
 def extract_performs(source: str):
