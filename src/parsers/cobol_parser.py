@@ -219,8 +219,16 @@ def extract_calls(source: str):
         source,
         re.IGNORECASE
     ):
+        dic = {}
         program = match.group(1) or match.group(2)
-        calls.append(program)
+        dic["program"] = program
+        statement = match.group(0).strip()
+        line = source.count("\n", 0, match.start()) + 1
+        dic["line"] = line
+        dic["source"] = statement
+        calls.append(dic)
+
+    calls.sort(key = lambda x: x["line"] )
 
     return calls
 
@@ -275,7 +283,7 @@ def extract_display(source: str):
 
         value = match.group(1).rstrip(".")
         line = source.count("\n", 0, match.start()) + 1
-        statement = match.group(0)
+        statement = match.group(0).strip()
 
         display["operation"] = "DISPLAY"
         display["value"] = value

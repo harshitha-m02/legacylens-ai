@@ -35,9 +35,8 @@ def extract_job_steps(source: str):
         steps.append({
             "step_name": match.group(1),
             "program": match.group(2),
-            "line": source.count(
-                "\n", 0, match.start()
-            ) + 1
+            "line": source.count("\n", 0, match.start()) + 1,
+            "source": match.group(0)
         })
 
     return steps
@@ -60,7 +59,8 @@ def extract_datasets(source: str):
             "dataset": match.group(2),
             "line": source.count(
                 "\n", 0, match.start()
-            ) + 1
+            ) + 1,
+            "source": match.group(0)
         })
 
     return datasets
@@ -70,6 +70,7 @@ def analyse_jcl(file_path: str):
     """Run static analysis on a JCL file."""
 
     source = read_jcl_file(file_path)
+    jcl_data = []
 
     return {
         "file": Path(file_path).name,

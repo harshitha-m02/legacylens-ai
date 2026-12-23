@@ -20,14 +20,24 @@ def extract_jcl_relationships(jcl_jobs):
             relationships.append({
                 "source": job_name,
                 "target": step_name,
-                "relationship": "CONTAINS"
+                "relationship": "CONTAINS",
+                "evidence": {
+                    "file": jcl_data["file"],
+                    "line": step["line"],
+                    "source": step["source"]
+    }
             })
 
             # Step executes program
             relationships.append({
                 "source": step_name,
                 "target": program_name,
-                "relationship": "EXECUTES"
+                "relationship": "EXECUTES",
+                "evidence": {
+                    "file": jcl_data["file"],
+                    "line": step["line"],
+                    "source": step["source"]
+        }
             })
 
     return relationships
@@ -40,12 +50,17 @@ def extract_cobol_relationships(cobol_programs):
 
         program_name = cobol_data.get("program_id")
 
-        for called_program in cobol_data.get("calls", []):
+        for called_program in cobol_data["calls"]:
 
             relationships.append({
                 "source": program_name,
-                "target": called_program,
-                "relationship": "CALLS"
+                "target": called_program["program"],
+                "relationship": "CALLS",
+                "evidence": {
+                "file": cobol_data["file"],
+                "line": called_program["line"],
+                "source": called_program["source"]
+    }
             })
 
     return relationships
@@ -83,7 +98,9 @@ def validate_program_references(jcl_jobs, cobol_programs):
             
 
     for data in cobol_programs:
-        referenced_programs.update(data.get("calls", []))
+        referenced_programs.update(call["program"]
+        for call in cobol_data.get("calls", [])
+        if call.get("program"))
 
     validation = []
 
@@ -109,4 +126,17 @@ def analyse_cobol_directory(directory):
         cobol_programs.append(program_data)
 
     return cobol_programs
+
+
+def analyse_jcl_directory(directory):
+
+    jcl_jobs = []
+
+    for file_path in Path(directory).glob("*.jcl"):
+
+        program_data = analyse_cobol(str(file_path))
+
+        jcl_jobs.append(program_data)
+
+    return jcl_jobs
 
