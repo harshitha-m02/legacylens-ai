@@ -48,18 +48,6 @@ def extract_variables(source: str):
     return variables
 
 
-def extract_calls(source: str):
-    """Extract external program CALL references."""
-
-    pattern = r"\bCALL\s+['\"]?([A-Z0-9-]+)"
-
-    return re.findall(
-        pattern,
-        source,
-        re.IGNORECASE
-    )
-
-
 def extract_copybooks(source: str):
     """Extract COPY statements."""
 
@@ -74,6 +62,15 @@ def extract_copybooks(source: str):
 
 def analyse_cobol(file_path: str):
     source = read_cobol_file(file_path)
+    arithmetic = extract_arithmetic(source)
+    move_operations = extract_move(source)
+    display_operations = extract_display(source)
+    if_else_result = extract_if_else(
+    source,
+    arithmetic,
+    move_operations,
+    display_operations
+)
 
     return {
         "file": Path(file_path).name,
@@ -84,7 +81,11 @@ def analyse_cobol(file_path: str):
         "conditions": extract_conditions(source),
         "arithmetic": extract_arithmetic(source),
         "paragraphs": extract_paragraphs(source),
-        "performs": extract_performs(source)
+        "performs": extract_performs(source),
+        "move_operations" : extract_move(source),
+        "display_operations" : extract_display(source),
+        "if_else_blocks": if_else_result.get("blocks"),
+        "errors":if_else_result.get("errors")
     }
 
 
@@ -131,20 +132,14 @@ def extract_arithmetic(source: str):
                 "operation": operation,
                 "operand": match.group(1),
                 "target": match.group(2),
-                "line": source.count("\n", 0, match.start()) + 1
+                "line": source.count("\n", 0, match.start()) + 1, 
+                "source": match.group(0)
             })
+
+    arithmetic.sort(key=lambda x: x.get("line", x.get("line", 0)))
 
     return arithmetic
 
-def extract_paragraphs(source: str):
-    pattern = r"(?im)^\s{7}([A-Z0-9-]+)\.\s*$"
-
-    return re.findall(pattern, source)
-
-def extract_performs(source: str):
-    pattern = r"\bPERFORM\s+([A-Z0-9-]+)"
-
-    return re.findall(pattern, source, re.IGNORECASE)
 
 
 def extract_paragraphs(source: str):
@@ -229,6 +224,213 @@ def extract_calls(source: str):
 
     return calls
 
+def extract_move(source:str):
+    """Move exceution in COBOL"""
+
+    pattern = (
+    r'\bMOVE\s+'
+    r'("(?:[^"]*)"|\'(?:[^\']*)\'|[A-Z0-9][A-Z0-9.-]*)'
+    r'\s+\bTO\s+'
+    r'([A-Z0-9-]+)\b'
+)
+
+    moves = []
+
+    for match in re.finditer(
+        pattern,
+                source,
+                re.IGNORECASE
+    ):
+        value = match.group(1)
+        target = match.group(2)
+        line = source.count("\n", 0, match.start()) + 1
+        statement = match.group(0)
+
+
+        move = {}
+        move["operation"] = "MOVE"
+        move["value"] = value
+        move["target"] = target
+        move["line"] = line
+        move["source"] = statement
+
+        moves.append(move)
+
+    return moves
+
+def extract_display(source: str):
+    """Extract Display statements"""
+
+    variable = []
+
+    pattern = (r'\bDISPLAY\s+(.+?)\s*$')
+
+    for match in re.finditer(
+        pattern,
+        source,
+        re.IGNORECASE|re.MULTILINE
+    ):
+
+        display = {}
+
+        value = match.group(1).rstrip(".")
+        line = source.count("\n", 0, match.start()) + 1
+        statement = match.group(0)
+
+        display["operation"] = "DISPLAY"
+        display["value"] = value
+        display["line"] = line
+        display["source"] = statement
+
+        variable.append(display)
+
+    return variable
 
 
 
+def extract_if_else(source: str, arithmetic, move_operations, display_operations):
+    stack = []
+    res = []
+    errors = []
+
+    for line_number, line in enumerate(source.split("\n"), start=1):
+        
+        line = line.strip()
+
+        if line.startswith("IF "):
+            statement = line
+            cond = line[2:].strip()
+            dic = {}
+            dic["condition"] = cond.rstrip('.')
+            dic["if_branch"] = []
+            dic["else_branch"] = []
+            dic["current_branch"] = "if"
+            dic["start_line"] = line_number
+            dic["if_branch_lines"] = []
+            dic["else_branch_lines"] = []
+            dic["source"] = statement
+
+            stack.append(dic)
+            continue
+
+        if stack:
+            if line.startswith("ELSE"):
+                stack[-1]["current_branch"] = "else"
+                continue
+
+
+        if line.startswith("END-IF"):
+
+
+            if stack:
+
+                completed_block = stack.pop()
+                completed_block["if_branch"] = enrich_branch(
+                                            completed_block["if_branch"],
+                                            completed_block["if_branch_lines"],
+                                            arithmetic,
+                                            move_operations,
+                                            display_operations
+                                            )
+
+                completed_block["else_branch"] = enrich_branch(
+                        completed_block["else_branch"],
+                        completed_block["else_branch_lines"],
+                        arithmetic,
+                        move_operations,
+                        display_operations
+                    )               
+                
+
+                if stack:
+                    if stack[-1].get("current_branch") == 'if':
+                        completed_block.pop("current_branch")
+                        completed_block.pop("if_branch_lines")
+                        completed_block.pop("else_branch_lines") 
+                        stack[-1]["if_branch"].append(completed_block)
+                        continue
+
+                    else:
+                        completed_block.pop("current_branch")
+                        completed_block.pop("if_branch_lines")
+                        completed_block.pop("else_branch_lines") 
+                        stack[-1]["else_branch"].append(completed_block)
+                        continue
+
+                else:
+                    completed_block.pop("current_branch")
+                    completed_block.pop("if_branch_lines")
+                    completed_block.pop("else_branch_lines")
+                    res.append(completed_block)
+                    continue
+
+            else:
+                dic = {"type": "UNMATCHED_END_IF",
+                        "line": line_number,
+                        "message": "END-IF has no matching IF"}
+                errors.append(dic)
+
+            
+
+        if stack:
+            if stack[-1]["current_branch"] == "else":
+                stack[-1]["else_branch_lines"].append(line_number)
+                continue
+
+            elif stack[-1]["current_branch"] == "if":
+                stack[-1]["if_branch_lines"].append(line_number)
+                continue
+
+    while stack:
+        unclosed_if = stack.pop()
+        dic = {"type": "UNCLOSED IF",
+               "line": unclosed_if.get("start_line"),
+               "message": "IF block has no matching END-IF"}
+        errors.append(dic)
+
+    return {
+    "blocks": res,
+    "errors": errors }
+
+
+def extract_branch_operations(branch_line_numbers,
+    arithmetic,
+    move_operations,
+    display_operations):
+
+    operations = []
+    for i in arithmetic:
+        if i["line"] in branch_line_numbers:
+            operations.append(i)
+
+    for i in move_operations:
+        if i["line"] in branch_line_numbers:
+            operations.append(i)
+
+    for i in display_operations:
+        if i["line"] in branch_line_numbers:
+            operations.append(i)
+
+    operations.sort(key=lambda x: x["line"])
+
+    return operations
+
+def enrich_branch(branch_items, branch_line_numbers,
+                  arithmetic, move_operations, display_operations):
+
+    nested_blocks = [
+        item for item in branch_items
+        if isinstance(item, dict)
+    ]
+
+    operations = extract_branch_operations(
+        branch_line_numbers,
+        arithmetic,
+        move_operations,
+        display_operations
+    )
+
+    return sorted(
+        nested_blocks + operations,
+        key=lambda x: x.get("start_line", x.get("line", 0))
+    )
